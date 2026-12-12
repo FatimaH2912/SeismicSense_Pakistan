@@ -1,0 +1,9 @@
+train_mode,model,Clean,Low,Medium,High
+aug,1D CNN,0.77,0.651,0.571,0.422
+aug,Random Forest,0.749,0.684,0.585,0.46
+aug,STA/LTA,0.703,0.594,0.448,0.337
+aug,SVM,0.709,0.609,0.538,0.433
+clean,1D CNN,0.819,0.679,0.446,0.32
+clean,Random Forest,0.824,0.67,0.441,0.336
+clean,STA/LTA,0.743,0.583,0.394,0.319
+clean,SVM,0.8,0.639,0.48,0.341
