@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SeismicSense Pakistan – Live Earthquake Detection Demo</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<header><div><h1>🌍 SeismicSense Pakistan</h1><div class="sub">Noise-robust AI earthquake detection · live simulator · research prototype</div></div>
+<div class="warn">Detection demo only – not earthquake <b>prediction</b> or an official warning. Simulated signals are synthetic.</div></header>
+<nav id="nav"><button data-t="sim" class="on">▶ Live simulator</button><button data-t="bench">📊 Benchmark</button><button data-t="map">🗺️ Pakistan catalogue</button><button data-t="up">📁 Upload &amp; run log</button><button data-t="about">ℹ️ About / demo guide</button></nav>
+
+<section id="sim" class="tab">
+ <div class="layout">
+  <aside class="panel">
+   <h3>1 · Earthquake</h3>
+   <select id="quake"></select><div class="hint" id="qdesc"></div>
+   <label>Signal strength <b id="strv">1.0×</b></label><input type="range" id="strength" min="-1.5" max="1.5" step="0.1" value="0">
+   <label>Onset (P-arrival) <b id="onv">5.0 s</b></label><input type="range" id="onset" min="4" max="12" step="0.5" value="5">
+   <h3>2 · Noise sources <span class="hint">(pick any combination)</span></h3>
+   <div id="noises" class="grid"></div>
+   <label>Noise strength <b id="dbv">10 dB</b> above background</label><input type="range" id="db" min="0" max="35" step="1" value="10">
+   <div class="row"><label>Speed <select id="speed"><option value="1">1× real time</option><option value="2" selected>2×</option><option value="4">4×</option><option value="0">Instant</option></select></label>
+   <label class="chk"><input type="checkbox" id="snd" checked> 🔔 alert sound</label></div>
+   <button id="run" class="big">▶ Generate &amp; run</button><button id="replay" class="ghost" disabled>↻ Replay same signal</button>
+   <h3>Presets for the live demo</h3><div id="presets"></div>
+  </aside>
+  <main>
+   <div class="cards">
+    <div class="card" id="cardAI"><div class="ct">🤖 AI detector (1D-CNN)</div><div class="state" id="aiState">Ready</div><div class="timer" id="aiTimer">–</div><div class="meta" id="aiMeta"></div></div>
+    <div class="card" id="cardST"><div class="ct">📈 Classic STA/LTA</div><div class="state" id="stState">Ready</div><div class="timer" id="stTimer">–</div><div class="meta" id="stMeta"></div></div>
+    <div class="card"><div class="ct">⏱ Clock</div><div class="state" id="clk">0.00 s</div><div class="meta" id="info">Choose a scenario and press Run.</div></div>
+   </div>
+   <div class="plots"><div class="pl"><span>Seismogram (what the sensor records, 1–20 Hz filtered)</span><canvas id="c1" height="190"></canvas></div>
+   <div class="pl"><span>STA/LTA ratio – alert when above the dashed line</span><canvas id="c2" height="110"></canvas></div>
+   <div class="pl"><span>AI earthquake probability (3-s sliding window) – alert after 2 windows above 0.5</span><canvas id="c3" height="110"></canvas></div></div>
+   <div class="legend"><i style="background:#ff5d5d"></i>true P onset (simulation truth) <i style="background:#ffb454"></i>true S onset <i style="background:#34d399"></i>AI alert <i style="background:#60a5fa"></i>STA/LTA alert</div>
+  </main>
+ </div>
+</section>
+
+<section id="bench" class="tab hide"><div id="benchBody">Loading…</div></section>
+<section id="map" class="tab hide"><div class="panel wide"><canvas id="cm" height="470"></canvas><div class="hint">Schematic Pakistan outline (hand-drawn, approximate). Bubbles = historical events from Wikipedia's list; positions are approximate locality centres. Hover for details.</div><div id="mtip" class="hint"></div></div></section>
+<section id="up" class="tab hide"><div class="panel wide"><h3>Run your own waveform</h3><p class="hint">CSV with one column of amplitudes (header allowed), 100 Hz, ideally 2000 samples (20 s) with the first 3.5 s being quiet background. Sample files: <code>data/demo/sample_waveforms/</code></p>
+<input type="file" id="file" accept=".csv,.txt"><div id="upmsg" class="hint"></div><h3>Recent runs (stored in the database)</h3><div id="runlog"></div></div></section>
+<section id="about" class="tab hide"><div class="panel wide" id="aboutBody"></div></section>
+<script src="app.js"></script></body></html>
