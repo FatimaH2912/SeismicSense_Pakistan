@@ -55,7 +55,14 @@ function cardUpdate(id, ids, m, tt) {
 }
 
 /* ---------------- drawing ---------------- */
-function setup(c) { const dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = +c.getAttribute("height"); if (c.width !== w * dpr) { c.width = w * dpr; c.height = h * dpr; } const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h); return [g, w, h]; }
+function setup(c) { 
+  const dpr = window.devicePixelRatio || 1, w = c.clientWidth;
+  if (!c.dataset.h) c.dataset.h = c.getAttribute("height");   // remember the ORIGINAL height once
+  const h = +c.dataset.h;
+  const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+  if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; }
+  c.style.height = h + "px";                                   // fixed layout height: no feedback loop
+  const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h); return [g, w, h]; }
 function axes(g, w, h, ymin, ymax) { g.strokeStyle = "#273241"; g.fillStyle = "#8fa0b3"; g.font = "11px sans-serif"; g.lineWidth = 1; for (let s = 0; s <= 20; s += 2) { const x = 30 + (w - 36) * s / EPLEN; g.beginPath(); g.moveTo(x, 4); g.lineTo(x, h - 14); g.stroke(); g.fillText(s + "s", x - 8, h - 2); } }
 const X = (s, w) => 30 + (w - 36) * s / EPLEN;
 function vline(g, w, h, s, col, label, dash) { if (s == null) return; g.save(); g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 2; if (dash) g.setLineDash([5, 4]); g.beginPath(); g.moveTo(X(s, w), 4); g.lineTo(X(s, w), h - 14); g.stroke(); g.setLineDash([]); g.font = "11px sans-serif"; g.fillText(label, Math.min(X(s, w) + 3, w - 70), 14 + (label.startsWith("AI") ? 0 : 12)); g.restore(); }
