@@ -15,6 +15,7 @@ async function init() {
   $("strength").oninput = () => $("strv").textContent = strength().toFixed(2) + "×"; $("onset").oninput = () => $("onv").textContent = (+$("onset").value).toFixed(1) + " s"; $("db").oninput = () => $("dbv").textContent = $("db").value + " dB";
   $("quake").value = "local_moderate"; $("quake").onchange(); $("run").onclick = run; $("replay").onclick = () => R && play(); $("file").onchange = upload;
   $("aboutBody").innerHTML = about();
+  idle(); applyPreset(CAT.presets[0]); run();      // start with a visible example
 }
 const strength = () => Math.pow(2, +$("strength").value);
 function applyPreset(p) { $("quake").value = p.quake; $("quake").onchange(); $("db").value = p.noise_db; $("db").oninput(); $("strength").value = Math.log2(p.strength); $("strength").oninput(); document.querySelectorAll("#noises input").forEach(c => { c.checked = p.noises.includes(c.value); c.onchange({ target: c }); }); }
@@ -55,24 +56,40 @@ function cardUpdate(id, ids, m, tt) {
 }
 
 /* ---------------- drawing ---------------- */
-function setup(c) { const dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = +c.getAttribute("height"); if (c.width !== w * dpr) { c.width = w * dpr; c.height = h * dpr; } const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h); return [g, w, h]; }
+function setup(c) {
+  // The canvas is position:absolute inside a box whose size comes from the page layout (flex), so drawing can never change its own size.
+  const box = c.parentElement, dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.max(200, Math.floor(box.clientWidth)), h = Math.max(120, Math.floor(box.clientHeight));
+  const bw = Math.round(w * dpr), bh = Math.round(h * dpr);
+  if (c.width !== bw || c.height !== bh) { c.width = bw; c.height = bh; }
+  const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h); return [g, w, h];
+}
 function axes(g, w, h, ymin, ymax) { g.strokeStyle = "#273241"; g.fillStyle = "#8fa0b3"; g.font = "11px sans-serif"; g.lineWidth = 1; for (let s = 0; s <= 20; s += 2) { const x = 30 + (w - 36) * s / EPLEN; g.beginPath(); g.moveTo(x, 4); g.lineTo(x, h - 14); g.stroke(); g.fillText(s + "s", x - 8, h - 2); } }
 const X = (s, w) => 30 + (w - 36) * s / EPLEN;
 function vline(g, w, h, s, col, label, dash) { if (s == null) return; g.save(); g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 2; if (dash) g.setLineDash([5, 4]); g.beginPath(); g.moveTo(X(s, w), 4); g.lineTo(X(s, w), h - 14); g.stroke(); g.setLineDash([]); g.font = "11px sans-serif"; g.fillText(label, Math.min(X(s, w) + 3, w - 70), 14 + (label.startsWith("AI") ? 0 : 12)); g.restore(); }
 function line(g, w, h, xs, ys, tt, ymin, ymax, col, step) { g.strokeStyle = col; g.lineWidth = 1.2; g.beginPath(); let started = false; for (let i = 0; i < xs.length; i++) { if (xs[i] > tt) break; const x = X(xs[i], w), y = 4 + (h - 18) * (1 - (ys[i] - ymin) / (ymax - ymin)); if (!started) { g.moveTo(x, y); started = true; } else { if (step) g.lineTo(x, g.__y); g.lineTo(x, y); } g.__y = y; } g.stroke(); }
+let activePlot = 0;
+const CAPS = ["what the sensor records (1–20 Hz filtered)", "alert when the curve crosses the dashed line", "alert after 2 consecutive windows above 0.5"];
+function plotWave(tt) { const ts = R.wave.map((_, i) => i * R.dt); const [g, w, h] = setup($("c1")); axes(g, w, h); g.strokeStyle = "#1d2835"; g.beginPath(); g.moveTo(30, h / 2 - 7); g.lineTo(w - 6, h / 2 - 7); g.stroke(); line(g, w, h, ts, R.wave, tt, -1, 1, "#7dd3c0");
+  if (R.p_time != null) vline(g, w, h, R.p_time, "#ff5d5d", "P onset", true); if (R.s_time != null) vline(g, w, h, R.s_time, "#ffb454", "S onset", true);
+  R.cnn.alerts.filter(a => a <= tt).forEach(a => vline(g, w, h, a, "#34d399", "AI alert")); R.stalta.alerts.filter(a => a <= tt).forEach(a => vline(g, w, h, a, "#60a5fa", "STA/LTA alert")); vline(g, w, h, tt, "#ffffff55", ""); }
+function plotRatio(tt) { const ts = R.wave.map((_, i) => i * R.dt); const [g, w, h] = setup($("c2")); axes(g, w, h); const ymax = Math.max(10, ...R.ratio); const ty = 4 + (h - 18) * (1 - R.stalta.threshold / ymax); g.setLineDash([5, 4]); g.strokeStyle = "#60a5fa"; g.beginPath(); g.moveTo(30, ty); g.lineTo(w - 6, ty); g.stroke(); g.setLineDash([]); line(g, w, h, ts, R.ratio, tt, 0, ymax, "#60a5fa"); g.fillStyle = "#60a5fa"; g.fillText("threshold " + R.stalta.threshold, 34, ty - 3);
+  if (R.p_time != null) vline(g, w, h, R.p_time, "#ff5d5d", "P onset", true); R.stalta.alerts.filter(a => a <= tt).forEach(a => vline(g, w, h, a, "#60a5fa", "STA/LTA alert")); vline(g, w, h, tt, "#ffffff55", ""); }
+function plotProb(tt) { const [g, w, h] = setup($("c3")); axes(g, w, h); const ty = 4 + (h - 18) * .5; g.setLineDash([5, 4]); g.strokeStyle = "#34d399"; g.beginPath(); g.moveTo(30, ty); g.lineTo(w - 6, ty); g.stroke(); g.setLineDash([]); line(g, w, h, R.win_t, R.win_prob, tt, 0, 1, "#34d399", true); g.fillStyle = "#34d399"; g.fillText("0.5", 6, ty + 4);
+  if (R.p_time != null) vline(g, w, h, R.p_time, "#ff5d5d", "P onset", true); R.cnn.alerts.filter(a => a <= tt).forEach(a => vline(g, w, h, a, "#34d399", "AI alert")); vline(g, w, h, tt, "#ffffff55", ""); }
+const PLOTS = [plotWave, plotRatio, plotProb];
+function idle() { const [g, w, h] = setup($(["c1", "c2", "c3"][activePlot])); axes(g, w, h); g.fillStyle = "#8fa0b3"; g.font = "14px sans-serif"; g.textAlign = "center"; g.fillText("Pick a scenario and press ▶ Generate & run (or click a preset)", w / 2, h / 2); g.textAlign = "left"; }
+document.querySelectorAll("#ptabs button").forEach(b => b.onclick = () => { activePlot = +b.dataset.p; document.querySelectorAll("#ptabs button").forEach(x => x.classList.toggle("on", x === b)); ["c1", "c2", "c3"].forEach((id, i) => $(id).classList.toggle("hide", i !== activePlot)); $("pcap").textContent = CAPS[activePlot]; if (R) draw(t); else idle(); });
+$("pcap").textContent = CAPS[0];
 function draw(tt) {
-  if (!R) return; const ts = R.wave.map((_, i) => i * R.dt), clk = tt.toFixed(2) + " s"; $("clk").textContent = clk;
-  { const [g, w, h] = setup($("c1")); axes(g, w, h); g.strokeStyle = "#1d2835"; g.beginPath(); g.moveTo(30, h / 2 - 7); g.lineTo(w - 6, h / 2 - 7); g.stroke(); line(g, w, h, ts, R.wave, tt, -1, 1, "#7dd3c0");
-    if (R.p_time != null) vline(g, w, h, R.p_time, "#ff5d5d", "P onset", true); if (R.s_time != null) vline(g, w, h, R.s_time, "#ffb454", "S onset", true);
-    R.cnn.alerts.filter(a => a <= tt).forEach(a => vline(g, w, h, a, "#34d399", "AI alert")); R.stalta.alerts.filter(a => a <= tt).forEach(a => vline(g, w, h, a, "#60a5fa", "STA/LTA alert")); vline(g, w, h, tt, "#ffffff55", ""); }
-  { const [g, w, h] = setup($("c2")); axes(g, w, h); const ymax = Math.max(10, ...R.ratio); const ty = 4 + (h - 18) * (1 - R.stalta.threshold / ymax); g.setLineDash([5, 4]); g.strokeStyle = "#60a5fa"; g.beginPath(); g.moveTo(30, ty); g.lineTo(w - 6, ty); g.stroke(); g.setLineDash([]); line(g, w, h, ts, R.ratio, tt, 0, ymax, "#60a5fa"); g.fillStyle = "#60a5fa"; g.fillText("threshold " + R.stalta.threshold, 34, ty - 3); R.stalta.alerts.filter(a => a <= tt).forEach(a => vline(g, w, h, a, "#60a5fa", "")); vline(g, w, h, tt, "#ffffff55", ""); }
-  { const [g, w, h] = setup($("c3")); axes(g, w, h); const ty = 4 + (h - 18) * .5; g.setLineDash([5, 4]); g.strokeStyle = "#34d399"; g.beginPath(); g.moveTo(30, ty); g.lineTo(w - 6, ty); g.stroke(); g.setLineDash([]); line(g, w, h, R.win_t, R.win_prob, tt, 0, 1, "#34d399", true); g.fillStyle = "#34d399"; g.fillText("0.5", 6, ty + 4); R.cnn.alerts.filter(a => a <= tt).forEach(a => vline(g, w, h, a, "#34d399", "")); vline(g, w, h, tt, "#ffffff55", ""); }
+  if (!R) return; $("clk").textContent = tt.toFixed(2) + " s";
+  try { PLOTS[activePlot](tt); } catch (e) { $("info").textContent = "Plot error: " + e.message; console.error(e); }
   cardUpdate("cardAI", ["aiState", "aiTimer", "aiMeta"], "cnn", tt); cardUpdate("cardST", ["stState", "stTimer", "stMeta"], "stalta", tt);
   for (const m of ["cnn", "stalta"]) { const a = R[m].alerts.find(a => a <= tt && a > tPrev - 1e-9 && !soundDone[m + a]); if (a !== undefined && m === "cnn") { soundDone[m + a] = 1; beep(R.p_time == null || a >= R.p_time - 0.5); } }
   tPrev = tt;
   $("info").textContent = `${R.scenario} · noise: ${R.noises.length ? R.noises.join(", ") + " @ " + R.noise_db + " dB" : "background only"} · ` + (R.snr_db != null ? `SNR ${R.snr_db.toFixed(1)} dB · ` : "") + `server ${R.server_ms ?? "–"} ms · round-trip ${rtt.toFixed(0)} ms`;
 }
-window.addEventListener("resize", () => R && draw(t));
+window.addEventListener("resize", () => { if (R && !$("sim").classList.contains("hide")) draw(t); if (!$("map").classList.contains("hide")) drawMap(); if (!R) idle(); });
 
 /* ---------------- benchmark ---------------- */
 const pct = v => v == null ? "–" : (v * 100).toFixed(0) + "%";
